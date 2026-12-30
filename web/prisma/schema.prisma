@@ -1,0 +1,786 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../lib/generated/prisma"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  phone         String?  @unique
+  email         String?  @unique
+  fullName      String
+  username      String?  @unique
+  passwordHash  String?
+  avatarUrl     String?
+  roles         String   @default("USER")
+  kycStatus     String   @default("NONE")
+  kycVerifiedAt DateTime?
+  createdAt     DateTime @default(now())
+
+  deletionRequestedAt DateTime?
+
+  anonymizedAt        DateTime?
+
+  orgId String?
+  org   Organization? @relation(fields: [orgId], references: [id])
+
+  agentProfile   AgentProfile?
+  sessions       Session[]
+  feedbacks      Feedback[]
+  listingReports ListingReport[]
+  properties     Property[]
+  listings       Listing[]      @relation("ListingCreator")
+  requirements   BuyerRequirement[]
+  savedItems     SavedItem[]
+  savedSearches  SavedSearch[]
+  leadsAsBuyer   Lead[]         @relation("LeadBuyer")
+  leadsAsOwner   Lead[]         @relation("LeadAssignee")
+  viewings       Viewing[]      @relation("ViewingBuyer")
+  consents       ConsentRecord[]
+  auditLogs      AuditLog[]
+  legalReviews   LegalReview[]
+  crmContacts    CrmContact[]
+  deals          Deal[]
+  notifications  Notification[]
+  listingDraft   ListingDraft?
+  unitHolds      UnitHold[]
+  uploadedImages UploadedImage[]
+  @@index([orgId])
+  @@index([deletionRequestedAt])
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  taxCode   String?
+  kind      String
+  status    String   @default("PENDING")
+  logoUrl   String?
+  createdAt DateTime @default(now())
+
+  members  User[]
+  projects Project[]
+}
+
+model AgentProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id])
+  licenseNo     String
+  licenseExpiry DateTime
+  verified      Boolean  @default(false)
+  yearsExp      Int      @default(0)
+  areas         String   @default("")
+  bio           String?
+  rating        Float    @default(0)
+  dealsClosed   Int      @default(0)
+}
+
+model Location {
+  id       String  @id
+  name     String
+  slug     String
+  level    String
+  kind     String?
+  parentId String?
+  parent   Location?  @relation("LocTree", fields: [parentId], references: [id])
+  children Location[] @relation("LocTree")
+  lat      Float?
+  lng      Float?
+
+  properties Property[]
+  projects   Project[]
+
+  @@index([parentId])
+  @@index([slug])
+}
+
+model Property {
+  id       String @id @default(cuid())
+  code     String @unique
+  nationalCode String? @unique
+
+  propertyType String
+  areaSqm      Float
+  bedrooms     Int?
+  bathrooms    Int?
+  floors       Int?
+  direction    String?
+  balconyDir   String?
+  frontageM    Float?
+  roadWidthM   Float?
+  furnishing   String?
+  legalDocType String?
+
+  addressLine String
+  streetName  String?
+  wardId      String?
+  location    Location? @relation(fields: [wardId], references: [id])
+  wardName     String
+  provinceName String
+  lat         Float
+  lng         Float
+  hideExactLocation Boolean @default(false)
+
+  legalStatus String @default("DRAFT")
+  verifiedAt  DateTime?
+  legalScore  Int?
+  legalTier   String?
+
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id])
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id])
+  unitId    String?  @unique
+  unit      ProjectUnit? @relation(fields: [unitId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  listings  Listing[]
+  documents LegalDocument[]
+  legalCase LegalCase?
+  media     MediaAsset[]
+
+  @@index([legalStatus])
+  @@index([legalScore])
+  @@index([propertyType])
+  @@index([wardName])
+  @@index([ownerId])
+  @@index([projectId])
+  @@index([wardId])
+}
+
+model Listing {
+  id    String @id @default(cuid())
+  slug  String @unique
+  code  String @unique
+
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id])
+
+  transactionType String
+  title           String
+  description     String
+  descriptionDraft   String?
+  descriptionConfirmedAt   DateTime?
+  priceVnd        Float
+  priceUnit       String  @default("TOTAL")
+  negotiable      Boolean @default(false)
+
+  status      String @default("DRAFT")
+  hiddenBy    String?
+  publishedAt DateTime?
+  expiresAt   DateTime?
+
+  createdById String
+  createdBy   User   @relation("ListingCreator", fields: [createdById], references: [id])
+
+  contactName   String
+  contactPhone  String
+  contactEmail  String?
+  hidePhone     Boolean @default(true)
+
+  viewCount    Int @default(0)
+  saveCount    Int @default(0)
+  contactCount Int @default(0)
+  reportCount  Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  priceHistory ListingPriceHistory[]
+  leads        Lead[]
+  viewings     Viewing[]
+  savedItems   SavedItem[]
+  matches      MatchResult[]
+  reports      ListingReport[]
+  coBrokings   CoBroking[]
+
+  @@index([status, transactionType, publishedAt])
+  @@index([publishedAt])
+  @@index([createdById])
+  @@index([propertyId])
+}
+
+model ListingPriceHistory {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  priceVnd  Float
+  changedAt DateTime @default(now())
+  note      String?
+  @@index([listingId, changedAt])
+}
+
+model MediaAsset {
+  id         String  @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id])
+  url        String
+  kind       String  @default("IMAGE")
+  isCover    Boolean @default(false)
+  sortOrder  Int     @default(0)
+  caption    String?
+  @@index([propertyId, sortOrder])
+}
+
+model LegalCase {
+  id         String   @id @default(cuid())
+  propertyId String   @unique
+  property   Property @relation(fields: [propertyId], references: [id])
+
+  status          String   @default("SUBMITTED")
+  checklistVersion String  @default("v1")
+
+  gatesOk    Boolean @default(false)
+  score      Int?
+  scoreJson  String?
+  scoreVersion String @default("2026-09-28")
+  riskFlags       String   @default("")
+  autoCheckResult String?
+  nationalLookup  String?
+  assignedToId    String?
+  priority        Int      @default(2)
+  slaDueAt        DateTime?
+  submittedAt     DateTime @default(now())
+  decidedAt       DateTime?
+
+  reviews LegalReview[]
+
+  @@index([status, priority])
+}
+
+model LegalDocument {
+  id         String   @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id])
+  docType    String
+  fileUrl    String
+  fileName   String
+  ocrData    String?
+  ocrConfidence Float?
+  uploadedAt DateTime @default(now())
+  @@index([propertyId])
+}
+
+model LegalReview {
+  id         String   @id @default(cuid())
+  legalCaseId String
+  legalCase  LegalCase @relation(fields: [legalCaseId], references: [id])
+  reviewerId String
+  reviewer   User      @relation(fields: [reviewerId], references: [id])
+  action     String
+  reasonCode String?
+  note       String?
+  prevStatus String
+  newStatus  String
+  createdAt  DateTime  @default(now())
+  @@index([legalCaseId])
+  @@index([reviewerId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorId      String?
+  actor        User?    @relation(fields: [actorId], references: [id])
+  actorRole    String?
+  action       String
+  resourceType String
+  resourceId   String
+  beforeJson   String?
+  afterJson    String?
+  reason       String?
+  ip           String?
+  hash         String
+  prevHash     String?
+  seq          Int      @unique
+  occurredAt   DateTime @default(now())
+
+  @@index([resourceType, resourceId])
+  @@index([occurredAt])
+  @@index([actorId, occurredAt])
+}
+
+model ConsentRecord {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  purposeCode   String
+  action        String
+  policyVersion String   @default("v1")
+  channel       String   @default("WEB")
+  ip            String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId, purposeCode])
+}
+
+model Project {
+  id       String @id @default(cuid())
+  slug     String @unique
+  name     String
+  developerId String?
+  developer   Organization? @relation(fields: [developerId], references: [id])
+
+  addressLine String
+  wardId      String?
+  location    Location? @relation(fields: [wardId], references: [id])
+  wardName     String
+  provinceName String
+  lat         Float
+  lng         Float
+
+  projectType String
+  scale       String?
+  totalUnits  Int?
+  priceFromVnd Float?
+  priceToVnd   Float?
+  handoverYear Int?
+  status       String  @default("SELLING")
+  description  String
+  amenities    String  @default("")
+  coverUrl     String?
+
+  createdAt DateTime @default(now())
+
+  blocks     ProjectBlock[]
+  units      ProjectUnit[]
+  properties Property[]
+  progress   ProjectProgress[]
+  @@index([developerId])
+  @@index([wardId])
+}
+
+model ProjectBlock {
+  id        String @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+  name      String
+  floors    Int
+  units     ProjectUnit[]
+  @@index([projectId])
+}
+
+model ProjectUnit {
+  id        String @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+  blockId   String?
+  block     ProjectBlock? @relation(fields: [blockId], references: [id])
+
+  code       String
+  floorNo    Int
+  areaSqm    Float
+  bedrooms   Int
+  direction  String?
+  view       String?
+  priceVnd   Float
+  status     String @default("AVAILABLE")
+
+  property Property?
+  holds    UnitHold[]
+
+  @@unique([projectId, code])
+  @@index([status])
+  @@index([blockId])
+}
+
+model UnitHold {
+  id        String   @id @default(cuid())
+  unitId    String
+  unit      ProjectUnit @relation(fields: [unitId], references: [id])
+  heldById  String
+  heldBy    User     @relation(fields: [heldById], references: [id])
+  expiresAt DateTime
+  releasedAt DateTime?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([unitId, releasedAt])
+  @@index([heldById])
+}
+
+model ProjectProgress {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  title     String
+  note      String?
+  imageUrl  String?
+  reportedAt DateTime
+  @@index([projectId])
+}
+
+model BuyerRequirement {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  name        String
+  purpose     String
+  transactionType String @default("SALE")
+  propertyTypes String
+  districtIds   String
+  budgetMinVnd  Float
+  budgetMaxVnd  Float
+  areaMin       Float?
+  areaMax       Float?
+  bedroomsMin   Int?
+  needsLoan     Boolean @default(false)
+  amenityWeights String @default("{}")
+  active        Boolean @default(true)
+  createdAt     DateTime @default(now())
+
+  matches MatchResult[]
+  @@index([userId])
+}
+
+model MatchResult {
+  id            String @id @default(cuid())
+  requirementId String
+  requirement   BuyerRequirement @relation(fields: [requirementId], references: [id])
+  listingId     String
+  listing       Listing @relation(fields: [listingId], references: [id])
+  score         Float
+  breakdown     String
+  explanation   String
+  computedAt    DateTime @default(now())
+
+  @@unique([requirementId, listingId])
+  @@index([requirementId, score])
+  @@index([listingId])
+}
+
+model SavedItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  folder    String   @default("default")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+  @@index([listingId])
+}
+
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  name      String
+  queryJson String
+  alertFreq String   @default("DAILY")
+
+  lastNotifiedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model Lead {
+  id        String @id @default(cuid())
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id])
+  buyerId   String?
+  buyer     User?   @relation("LeadBuyer", fields: [buyerId], references: [id])
+  assigneeId String?
+  assignee  User?   @relation("LeadAssignee", fields: [assigneeId], references: [id])
+
+  name    String
+  phone   String
+  message String?
+  channel String @default("FORM")
+  status  String @default("NEW")
+  firstRespondedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([assigneeId, status])
+  @@index([buyerId])
+  @@index([listingId])
+}
+
+model Viewing {
+  id        String @id @default(cuid())
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id])
+  buyerId   String
+  buyer     User    @relation("ViewingBuyer", fields: [buyerId], references: [id])
+  scheduledAt DateTime
+  status    String   @default("REQUESTED")
+  note      String?
+  outcome   String?
+  createdAt DateTime @default(now())
+
+  @@index([buyerId])
+  @@index([listingId])
+}
+
+model CrmContact {
+  id      String @id @default(cuid())
+  agentId String
+  agent   User   @relation(fields: [agentId], references: [id])
+  name    String
+  phone   String
+  email   String?
+  source  String  @default("MANUAL")
+  needSummary String?
+  budgetMinVnd Float?
+  budgetMaxVnd Float?
+  temperature String @default("WARM")
+  tags    String @default("")
+  lastContactedAt DateTime?
+  createdAt DateTime @default(now())
+
+  activities CrmActivity[]
+  deals      Deal[]
+
+  @@index([agentId])
+}
+
+model CrmActivity {
+  id        String   @id @default(cuid())
+  contactId String
+  contact   CrmContact @relation(fields: [contactId], references: [id])
+  kind      String
+  note      String
+  createdAt DateTime @default(now())
+  @@index([contactId])
+}
+
+model Deal {
+  id        String @id @default(cuid())
+  agentId   String
+  agent     User   @relation(fields: [agentId], references: [id])
+  contactId String?
+  contact   CrmContact? @relation(fields: [contactId], references: [id])
+  listingId String?
+
+  title      String
+  stage      String @default("NEW")
+  valueVnd   Float?
+  probability Int    @default(20)
+  expectedCloseAt DateTime?
+  lostReason String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  stageHistory DealStageHistory[]
+
+  @@index([agentId, stage])
+  @@index([contactId])
+}
+
+model DealStageHistory {
+  id        String   @id @default(cuid())
+  dealId    String
+  deal      Deal     @relation(fields: [dealId], references: [id])
+  fromStage String?
+  toStage   String
+  note      String?
+  createdAt DateTime @default(now())
+  @@index([dealId])
+}
+
+model CoBroking {
+  id        String @id @default(cuid())
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id])
+  supplyAgentId String
+  demandAgentId String
+  supplySharePct Int  @default(50)
+  demandSharePct Int  @default(50)
+  status    String   @default("PROPOSED")
+  attributionDays Int @default(60)
+  attributedAt DateTime @default(now())
+  note      String?
+  createdAt DateTime @default(now())
+  @@index([listingId])
+}
+
+model Article {
+  id        String @id @default(cuid())
+  slug      String @unique
+  title     String
+  excerpt   String
+  body      String
+  category  String
+  coverUrl  String?
+  authorName String @default("Ban biên tập")
+  publishedAt DateTime @default(now())
+
+  @@index([category, publishedAt])
+}
+
+model ListingReport {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  reasonCode String
+  note      String?
+  reporterId String?
+  reporter   User?    @relation(fields: [reporterId], references: [id])
+  reporterPhone String?
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+  @@index([listingId])
+  @@index([reporterId])
+}
+
+model Notification {
+  id      String  @id @default(cuid())
+  userId  String
+  user    User    @relation(fields: [userId], references: [id])
+  kind    String
+  title   String
+  body    String
+  link    String?
+  readAt  DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+}
+
+model Banner {
+  id          String   @id @default(cuid())
+  placement   String
+  advertiser  String
+  title       String
+  subtitle    String?
+  imageUrl    String
+  ctaLabel    String?
+  ctaHref     String?
+  overlayFrom String   @default("#0b2d5c")
+  overlayTo   String   @default("#1266cc")
+  projectId   String?
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  startAt     DateTime?
+  endAt       DateTime?
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([placement, active, sortOrder])
+}
+
+model Poi {
+  id       String @id @default(cuid())
+  name     String
+  category String
+  subtype  String?
+  lat      Float
+  lng      Float
+  wardName     String
+
+  @@index([category])
+}
+
+model ExternalNews {
+  id          String   @id @default(cuid())
+  sourceName  String
+  sourceFeed  String
+  guid        String   @unique
+  title       String
+  excerpt     String
+  imageUrl    String?
+  url         String
+  publishedAt DateTime
+  fetchedAt   DateTime @default(now())
+
+  @@index([publishedAt])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginThrottle {
+  id          String    @id @default(cuid())
+  key         String    @unique
+  fails       Int       @default(0)
+  lockedUntil DateTime?
+  lastFailAt  DateTime  @default(now())
+
+  @@index([lockedUntil])
+}
+
+model Feedback {
+  id        String   @id @default(cuid())
+  kind      String
+  score     Int?
+  message   String?
+  name      String?
+  phone     String?
+  email     String?
+  path      String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  status    String   @default("MOI")
+  createdAt DateTime @default(now())
+
+  @@index([kind, status])
+  @@index([createdAt])
+}
+
+model ListingDraft {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id])
+  data      String
+  updatedAt DateTime @updatedAt
+}
+
+model EmailOtp {
+  id        String   @id @default(cuid())
+  email     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([expiresAt])
+}
+
+model PendingSignup {
+  id           String   @id @default(cuid())
+  email        String
+  fullName     String
+  username     String
+  passwordHash String
+  emailVerified Boolean @default(false)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model UploadedImage {
+  id         String   @id @default(cuid())
+  fileName   String
+  uploaderId String
+  uploader   User     @relation(fields: [uploaderId], references: [id])
+  bytes      Int
+  createdAt  DateTime @default(now())
+
+  @@index([uploaderId, createdAt])
+  @@index([fileName])
+}
